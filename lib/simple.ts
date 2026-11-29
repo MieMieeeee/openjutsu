@@ -52,6 +52,15 @@ export type MotionSize = (typeof MOTION_SIZES)[number];
 export type Section = { start: number; length: number };
 export const MIN_SECTION_SECONDS = 2;
 
+// VHS loads 24 fps as native-size float32 RGB before the workflow scales it.
+export function largeSourcePart(seconds: number, width: number, height: number) {
+  return Math.ceil(seconds * 24) * width * height * 3 * 4 > 4 * 1024 ** 3;
+}
+
+export function initialSection(duration: number, width: number, height: number): Section {
+  return { start: 0, length: largeSourcePart(duration, width, height) ? Math.min(duration, CLIP_SECONDS.default) : duration };
+}
+
 export const PLACES = ["Whole", "Start", "Middle", "End"] as const;
 
 // Where a part of the given length sits for each place button.
@@ -181,6 +190,8 @@ export function pruneSimple(source: ApiGraph, settings: SimpleSettings): ApiGrap
   return graph;
 }
 
-export function pruneMask(source: ApiGraph, hatFix: boolean, margin: Margin, target: string): ApiGraph {
-  return maskSettings(source, hatFix, margin, target, MASK_NODES);
+export function pruneMask(source: ApiGraph, hatFix: boolean, margin: Margin, target: string, resolution?: Resolution): ApiGraph {
+  const graph = maskSettings(source, hatFix, margin, target, MASK_NODES);
+  if (resolution && typeof resolution === "object") cropSource(graph, MASK_NODES.video, resolution);
+  return graph;
 }

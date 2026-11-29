@@ -8,7 +8,7 @@ import { MASK_NODES, NODES, cropSource, isLink, pruneMask, pruneSimple, setSecti
 import { VIDEO, nodeByTitle, pruneAdvanced, type AdvancedSettings } from "./advanced.ts";
 import { applyDescriber, applyModel, type ModelFiles, type ModelSettings } from "./model.ts";
 import { OBJECT_PICTURE, OBJECT_VIDEO, pruneFit, pruneObject, type ObjectSettings, type PlacementKeyframe } from "./object.ts";
-import { FACE_PICTURE, FACE_VIDEO, pruneFace, type FaceSettings } from "./face.ts";
+import { FACE_PICTURE, FACE_VIDEO, matchFaceNodeOptions, pruneFace, type FaceSettings } from "./face.ts";
 import { COLOR_VIDEO, pruneColor, type ColorSettings } from "./color.ts";
 import { PEOPLE_NODES, peopleRoles, pruneMontage, type Review } from "./montage.ts";
 
@@ -197,6 +197,8 @@ export async function submitFit(video: StoredFile, section: Section, placement: 
 export async function submitFace(video: StoredFile, section: Section, picture: StoredFile, settings: FaceSettings, model: ModelSettings) {
   const comfy = client();
   const graph = pruneFace(await loadGraph("face"), settings);
+  const info = await comfyUi("/object_info/H3FaceTrackCrop", 5000);
+  matchFaceNodeOptions(graph, info?.H3FaceTrackCrop?.input);
   applyModel(graph, model);
   setSection(graph, nodeByTitle(graph, FACE_VIDEO), section);
   const workflow = comfy.workflows.fromJson(graph);
@@ -214,9 +216,9 @@ export async function submitColor(video: StoredFile, section: Section, settings:
   return submit(comfy, workflow);
 }
 
-export async function submitMask(video: StoredFile, section: Section, hatFix: boolean, margin: Margin, target: string) {
+export async function submitMask(video: StoredFile, section: Section, hatFix: boolean, margin: Margin, target: string, resolution?: Resolution) {
   const comfy = client();
-  const graph = pruneMask(await loadGraph("mask"), hatFix, margin, target);
+  const graph = pruneMask(await loadGraph("mask"), hatFix, margin, target, resolution);
   setSection(graph, MASK_NODES.video, section);
   const workflow = comfy.workflows.fromJson(graph);
   workflow.setInput(MASK_NODES.video, "video", upload(comfy, video));

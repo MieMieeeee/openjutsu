@@ -5,7 +5,7 @@ import type { PublicJob } from "../lib/comfy.ts";
 import type { SetupRequest, SetupResult } from "../lib/setup.ts";
 import type { NodeInfo } from "../lib/progress.ts";
 import { clipCount, clipStarts } from "../lib/clips.ts";
-import { CLIP_SECONDS, DEFAULT_TARGET, MARGINS, MAX_SEED, MIN_SECTION_SECONDS, MOTION_SIZES, PLACES, placeStart, RESOLUTIONS, CUSTOM_SIZE, canvasSize, timecode, type Margin, type MotionSize, type Resolution, type Section, type Size } from "../lib/simple.ts";
+import { CLIP_SECONDS, DEFAULT_TARGET, MARGINS, MAX_SEED, MIN_SECTION_SECONDS, MOTION_SIZES, PLACES, placeStart, RESOLUTIONS, CUSTOM_SIZE, canvasSize, initialSection, largeSourcePart, timecode, type Margin, type MotionSize, type Resolution, type Section, type Size } from "../lib/simple.ts";
 import { MAX_CHARACTERS } from "../lib/advanced.ts";
 import { ACCELERATIONS, DEFAULT_DESCRIBER, DEFAULT_MODEL, hasSpeedLora, isSpeedLora, MAX_LORAS, STEPS, STRENGTH, type Acceleration, type Lora, type ModelFiles } from "../lib/model.ts";
 import type { EditMode, FitSummary, PaintKeyframe, PlacementKeyframe } from "../lib/object.ts";
@@ -231,6 +231,7 @@ export function Openjutsu() {
   useLangSync();
   const [mode, setMode] = useState<Mode>("simple");
   const [video, setVideo] = useState<{ file: File; url: string; duration: number; width: number; height: number } | null>(null);
+  const currentVideoUrl = useRef<string | null>(null);
   const [part, setPart] = useState<Section>({ start: 0, length: 0 });
   const player = useRef<HTMLVideoElement>(null);
   const [characters, setCharacters] = useState<Character[]>([]);
@@ -413,14 +414,16 @@ export function Openjutsu() {
     if (!file) return;
     if (video) URL.revokeObjectURL(video.url);
     const url = URL.createObjectURL(file);
+    currentVideoUrl.current = url;
     setVideo({ file, url, duration: 0, width: 0, height: 0 });
     setPart({ start: 0, length: 0 });
     const probe = document.createElement("video");
     probe.preload = "metadata";
     probe.onloadedmetadata = () => {
+      if (currentVideoUrl.current !== url) return;
       const duration = Number.isFinite(probe.duration) ? probe.duration : 0;
       setVideo((current) => (current?.url === url ? { ...current, duration, width: probe.videoWidth, height: probe.videoHeight } : current));
-      setPart({ start: 0, length: duration });
+      setPart(initialSection(duration, probe.videoWidth, probe.videoHeight));
     };
     probe.src = url;
   }
@@ -524,6 +527,7 @@ export function Openjutsu() {
     form.set("no_lip_sync", String(noLipSync));
     form.set("margin", margin);
     form.set("target", target);
+    if (kind === "mask" && typeof resolution === "object") form.set("resolution", resolutionField);
     if (kind === "simple" && character) {
       form.set("picture", character.file);
       form.set("role", character.role);
@@ -621,7 +625,7 @@ export function Openjutsu() {
       ...(editMode === "add" ? { placement: placement.map((p) => ({ ...p, frame: p.frame - Math.round((whole ? 0 : part.start) * 24) })) } : {}) }, picture: !!look && editMode !== "remove", model: selectedModel };
     else if (kind === "face") selection = { kind, settings: { style: faceStyle, seed, chunkSeconds }, model: selectedModel };
     else if (kind === "color") selection = { kind, settings: { detail: detailOn ? detail : null, tone: toneOn ? tone : null } };
-    else if (kind === "mask") selection = { kind, hatFix, margin, target: String(form.get("target")) };
+    else if (kind === "mask") selection = { kind, hatFix, margin, target: String(form.get("target")), resolution: typeof resolution === "object" ? resolution : undefined };
     else selection = kind === "people" ? { kind, resolution, describer } : { kind, resolution };
 
     try {
@@ -796,6 +800,7 @@ export function Openjutsu() {
                     <>
                       <div className="setting">
                         <span>{t("Part to use")} <small>{timecode(part.start)}–{timecode(part.start + part.length)} ({t("{0} s", [part.length.toFixed(1)])}). {t("Only this part is swapped.")}</small></span>
+                        {largeSourcePart(part.length, video.width, video.height) && <small role="note">{t("This part uses over 4 GiB of RAM for decoded frames alone. Shorten the part or resize the source before uploading if memory is limited.")}</small>}
                         <div className="segmented">
                           {PLACES.map((p) => (
                             <button key={p} className={p === place ? "on" : ""} onClick={() => p === "Whole" ? choosePart(0, video.duration) : choosePart(placeStart(p, video.duration, part.length), part.length)}>{t(p)}</button>

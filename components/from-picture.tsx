@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canvasSize, CUSTOM_SIZE, MAX_SEED, MIN_SECTION_SECONDS, MOTION_SIZES, PLACES, placeStart, RESOLUTIONS, timecode } from "../lib/simple.ts";
 import { MAX_LORAS, STEPS, STRENGTH } from "../lib/model.ts";
-import { DEFAULT_PICTURE_VIDEO, FRAME_RELIGHT_PROMPT, LIGHT_LOOKS, parsePictureVideoSettings, pictureFrames, RELIGHT_PROMPT, solarLoraFiles, type PictureVideoSettings } from "../lib/picture.ts";
+import { DEFAULT_PICTURE_VIDEO, FRAME_RELIGHT_PROMPT, LIGHT_LOOKS, parsePictureVideoSettings, pictureCanvasSize, pictureFrames, RELIGHT_PROMPT, solarLoraFiles, type PictureVideoSettings } from "../lib/picture.ts";
 import { t } from "../lib/i18n.ts";
 
 const PROMPT = "change <image 1> character pose follow the  <image 2> pose. keep the final image as same body cut as <image 2> . do not change the background of <image 1> and do not add anything extra in <image 1>.";
@@ -180,7 +180,11 @@ export function FromPicture({ initialVideo, initialPicture, start: initialStart 
       ? <select className="file-name" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)}>{[...new Set([value, ...options])].map((name) => <option key={name} value={name}>{name || t("Choose a file")}</option>)}</select>
       : <input className="file-name" aria-label={label} value={value} onChange={(event) => onChange(event.target.value)} />}</label>;
   }
-  const canvas = typeof settings.resolution === "string" ? canvasSize(size?.[0] ?? 768, size?.[1] ?? 1376, settings.resolution) : [settings.resolution.width, settings.resolution.height];
+  // The render route uses the 768p canvas saved by the preparation job.
+  const [sourceWidth, sourceHeight] = size ? canvasSize(size[0], size[1], "768p") : [768, 1376];
+  const canvas = pictureCanvasSize(settings, sourceWidth, sourceHeight);
+  const solarPresetCapped = settings.renderer === "solar" && typeof settings.resolution === "string"
+    && canvasSize(sourceWidth, sourceHeight, settings.resolution).some((side, index) => side !== canvas[index]);
   const frames = pictureFrames(settings.seconds);
   const whole = duration <= MAX_SECONDS && start === 0 && settings.seconds >= duration;
   const place = whole ? "Whole" : PLACES.slice(1).find((p) => Math.abs(placeStart(p, duration, settings.seconds) - start) < 0.05);
@@ -283,6 +287,7 @@ export function FromPicture({ initialVideo, initialPicture, start: initialStart 
             <label>{t("Video resolution")}<select className="file-name" value={typeof settings.resolution === "string" ? settings.resolution : "custom"} onChange={(event) => setSettings({ ...settings, resolution: event.target.value === "custom" ? { width: canvas[0], height: canvas[1] } : event.target.value as PictureVideoSettings["resolution"] })}>{RESOLUTIONS.map((value) => <option key={value}>{value}</option>)}<option value="custom">{t("Custom")}</option></select></label>
             {typeof settings.resolution === "object" && <div className="row">{(["width", "height"] as const).map((side) => <label key={side}>{t(side === "width" ? "Custom width" : "Custom height")}<input className="steps-input" type="number" min={CUSTOM_SIZE.min} max={CUSTOM_SIZE.max} step={CUSTOM_SIZE.step} value={typeof settings.resolution === "object" ? settings.resolution[side] : 0} onChange={(event) => setSettings({ ...settings, resolution: { width: canvas[0], height: canvas[1], [side]: Number(event.target.value) } })} /></label>)}</div>}
             <small>{t("Video canvas: {0}×{1}.", [canvas[0], canvas[1]])}</small>
+            {solarPresetCapped && <small>{t("SolarRenderer adjusted this preset to its supported canvas size.")}</small>}
             <label>{t("Motion reference resolution")}<select className="file-name" value={settings.motion} onChange={(event) => setSettings({ ...settings, motion: Number(event.target.value) as PictureVideoSettings["motion"] })}><option value={0}>{t("Match video")}</option>{MOTION_SIZES.map((value) => <option key={value} value={value}>{value} px</option>)}</select></label>
             <small>{t("The motion/mask resolution control uses a normal-map guide here. Its size is separate from the output video.")}</small>
             <label>{t("Video seed")}<input className="steps-input" type="number" min={0} max={MAX_SEED} step={1} value={settings.seed} onChange={(event) => setSettings({ ...settings, seed: Number(event.target.value) })} /></label>

@@ -4,6 +4,7 @@
 // each request prunes it. Nodes are found by title.
 import { nodeByTitle } from "./advanced.ts";
 import type { ApiGraph } from "./simple.ts";
+import type { NodeRegistry } from "./setup.ts";
 
 export const FACE_STYLES = ["photo", "mouth"] as const;
 export type FaceStyle = (typeof FACE_STYLES)[number];
@@ -13,6 +14,28 @@ export type FaceSettings = { style: FaceStyle; seed: number; chunkSeconds: numbe
 export const FACE_VIDEO = "Video to fix";
 export const FACE_PICTURE = "Picture 1";
 export const CHUNK_SECONDS = { min: 2.5, max: 15, default: 6.5 };
+
+export function matchFaceNodeOptions(graph: ApiGraph, schema: NodeRegistry[string]["input"]) {
+  if (!schema) return;
+  for (const node of Object.values(graph)) {
+    if (node.class_type !== "H3FaceTrackCrop") continue;
+    for (const field of ["select", "detector", "fallback_detector"]) {
+      const configured = node.inputs[field];
+      const options = (schema.required?.[field] ?? schema.optional?.[field])?.[0];
+      if (typeof configured !== "string" || !Array.isArray(options) || options.includes(configured)) continue;
+      if (field === "select") {
+        const equivalent = configured === "largest" ? "largest_face" : configured === "largest_face" ? "largest" : undefined;
+        if (equivalent && options.includes(equivalent)) node.inputs[field] = equivalent;
+        continue;
+      }
+      const path = configured.replaceAll("\\", "/");
+      const exact = options.find((option) => typeof option === "string" && option.replaceAll("\\", "/") === path);
+      const basename = path.split("/").at(-1);
+      if (exact !== undefined) node.inputs[field] = exact;
+      else if (basename && options.includes(basename)) node.inputs[field] = basename;
+    }
+  }
+}
 
 // Mirrors H3FaceChunks in the swap pack, before chunks with only close-ups are dropped.
 const FPS = 24;

@@ -16,6 +16,16 @@ export const DEFAULT_PICTURE_VIDEO: PictureVideoSettings = {
   videoVae: "minimax_h3_video_vae_int8_convrot.safetensors", audioVae: "minimax_h3_audio_vae_fp32.safetensors",
 };
 
+export const SOLAR_CANVAS_SIZE = { min: 256, max: 2048 };
+
+export function pictureCanvasSize(settings: Pick<PictureVideoSettings, "renderer" | "resolution">, sourceWidth: number, sourceHeight: number) {
+  if (typeof settings.resolution !== "string") return [settings.resolution.width, settings.resolution.height];
+  const dimensions = canvasSize(sourceWidth, sourceHeight, settings.resolution);
+  if (settings.renderer !== "solar") return dimensions;
+  const scale = Math.min(1, SOLAR_CANVAS_SIZE.max / Math.max(...dimensions));
+  return dimensions.map((side) => Math.max(SOLAR_CANVAS_SIZE.min, Math.min(SOLAR_CANVAS_SIZE.max, Math.round(side * scale / 32) * 32)));
+}
+
 export function solarLoraFiles(rank: 384 | 64, files: string[] = []) {
   const find = (role: string) => {
     const name = `solarrenderer_${role}_lora${rank === 64 ? "_rank64" : ""}.safetensors`;
@@ -55,17 +65,19 @@ export function parsePictureVideoSettings(value: unknown): PictureVideoSettings 
   }
   if (typeof input.useLoras !== "boolean" || !Array.isArray(input.loras) || input.loras.length > MAX_LORAS) throw new Error(`Use at most ${MAX_LORAS} LoRAs.`);
   const loras = input.loras.map((lora) => {
-    if (!lora || typeof lora.name !== "string" || !Number.isFinite(lora.strength) || lora.strength < STRENGTH.min || lora.strength > STRENGTH.max) throw new Error(`Choose each LoRA and a strength from ${STRENGTH.min} to ${STRENGTH.max}.`);
+    const active = input.renderer === "h3" && input.useLoras && lora?.enabled !== false;
+    if (!lora || typeof lora.name !== "string" || !Number.isFinite(lora.strength) || active && (lora.strength < STRENGTH.min || lora.strength > STRENGTH.max)) throw new Error(`Choose each active LoRA and a strength from ${STRENGTH.min} to ${STRENGTH.max}.`);
     return { name: lora.name.trim(), strength: lora.strength, enabled: lora.enabled !== false };
   });
-  for (const key of ["model", "textEncoder", "videoVae", "audioVae", "solarFourStep", "solarControl"] as const) if (typeof input[key] !== "string" || !input[key].trim()) throw new Error("Choose the model components and both SolarRenderer LoRA files.");
+  const required = new Set(["model", "textEncoder", "videoVae", ...(input.renderer === "solar" ? ["solarFourStep", "solarControl"] : ["audioVae"])]);
+  for (const key of ["model", "textEncoder", "videoVae", "audioVae", "solarFourStep", "solarControl"] as const) if (typeof input[key] !== "string" || required.has(key) && !input[key].trim()) throw new Error("Choose the model components used by this renderer.");
   return { seconds, seed, steps, motion: motion as 0 | MotionSize, resolution, useLoras: input.useLoras, loras,
     renderer: input.renderer, solarRank: input.solarRank, solarFourStep: input.solarFourStep.trim(), solarControl: input.solarControl.trim(),
     model: input.model.trim(), textEncoder: input.textEncoder.trim(), videoVae: input.videoVae.trim(), audioVae: input.audioVae.trim() };
 }
 
 export function applyPictureVideoSettings(graph: ApiGraph, settings: PictureVideoSettings, sourceWidth: number, sourceHeight: number) {
-  const [width, height] = typeof settings.resolution === "string" ? canvasSize(sourceWidth, sourceHeight, settings.resolution) : [settings.resolution.width, settings.resolution.height];
+  const [width, height] = pictureCanvasSize(settings, sourceWidth, sourceHeight);
   const length = pictureFrames(settings.seconds);
   graph["1"].inputs.frame_load_cap = length;
   Object.assign(graph["56"].inputs, { width, height, length });

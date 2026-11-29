@@ -120,6 +120,8 @@ Advanced motion transfer has a **Montage** tab for edited clips where different 
 
 - Only the main person is regenerated; anyone else in the video stays as they are.
 - **Part to use** (under the source video) swaps only part of the video: **Whole**, or a **Length** placed at the **Start**, **Middle** or **End**, fine-tuned with **Starts at**. The sound is cut to the same part, the preview loops it, and Check mask uses it too. A shorter part renders faster (fewer clips).
+- When the estimated decoded source frames exceed 4 GiB, the editor selects the first six seconds. A longer selection remains available and shows a memory hint above that threshold. The estimate covers decoded frames alone. For long high-resolution footage, select a short part or downscale the source before uploading.
+- The web workflows use silence for sources without an audio track. If a workflow is run directly in ComfyUI and its video loader fails on a soundless file, add a silent audio track or use the web editor.
 - **Mirrors and reflections do not work yet**, in either mode. The reflection keeps the original person, and H3 copies their look from it: hair, outfit and build come back on your character. Use videos without a mirror, window or other reflection of the person.
 - **Who do they replace?** names the person for the prompt by role (`the singer`), never by clothes: clothing words leak into the result. Leave it blank and the describer names them.
 - **What to replace** (Simple mode and Check mask) is the text SAM tracks: `person` by default, an animal such as `cat`, or a short description (`black and white cat`) when the biggest match is the wrong one. The biggest match in the frame is replaced.

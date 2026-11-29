@@ -627,4 +627,7 @@ export const zh: Record<string, string> = {
   "Install the SolarRenderer custom nodes and restart ComfyUI: https://github.com/Enderfga/SolarRenderer": "请安装 SolarRenderer 自定义节点并重启 ComfyUI：https://github.com/Enderfga/SolarRenderer",
   "Sign in to Openjutsu.": "请先登录 Openjutsu。",
   "Cross-origin API requests are not allowed.": "不允许跨域 API 请求。",
+  "This part uses over 4 GiB of RAM for decoded frames alone. Shorten the part or resize the source before uploading if memory is limited.": "仅解码这段视频的帧预计就会占用超过 4 GiB 内存。内存有限时，请缩短片段或先降低源视频分辨率。",
+  "SolarRenderer adjusted this preset to its supported canvas size.": "此预设已调整到 SolarRenderer 支持的画布尺寸。",
+  "Choose valid custom mask dimensions.": "请选择有效的自定义遮罩尺寸。",
 };

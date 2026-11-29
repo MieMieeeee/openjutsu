@@ -1,11 +1,11 @@
 import { pruneAdvanced, type AdvancedSettings } from "./advanced.ts";
 import { comfyUi } from "./comfy.ts";
 import { pruneColor, type ColorSettings } from "./color.ts";
-import { pruneFace, type FaceSettings } from "./face.ts";
+import { matchFaceNodeOptions, pruneFace, type FaceSettings } from "./face.ts";
 import { applyDescriber, applyModel, type ModelSettings } from "./model.ts";
 import { PEOPLE_NODES, pruneMontage, type Review } from "./montage.ts";
 import { pruneObject, type ObjectSettings } from "./object.ts";
-import { cropSource, pruneMask, pruneSimple, type ApiGraph, type Margin, type Resolution, type SimpleSettings } from "./simple.ts";
+import { cropSource, pruneMask, pruneSimple, type ApiGraph, type Margin, type Resolution, type SimpleSettings, type Size } from "./simple.ts";
 
 export type SetupRequest =
   | { kind: "simple"; settings: SimpleSettings; model: ModelSettings }
@@ -13,7 +13,7 @@ export type SetupRequest =
   | { kind: "object"; settings: ObjectSettings; picture: boolean; model: ModelSettings }
   | { kind: "face"; settings: FaceSettings; model: ModelSettings }
   | { kind: "color"; settings: ColorSettings }
-  | { kind: "mask"; hatFix: boolean; margin: Margin; target: string }
+  | { kind: "mask"; hatFix: boolean; margin: Margin; target: string; resolution?: Size }
   | { kind: "people"; resolution: Resolution; describer?: string }
   | { kind: "fit"; resolution: Resolution }
   | { kind: "montage"; settings: AdvancedSettings; pictures: number; review: Review | null; model: ModelSettings };
@@ -62,7 +62,7 @@ export function setupGraph(source: ApiGraph, selection: SetupRequest): ApiGraph 
   else if (selection.kind === "object") graph = pruneObject(source, selection.picture, selection.settings);
   else if (selection.kind === "face") graph = pruneFace(source, selection.settings);
   else if (selection.kind === "color") graph = pruneColor(source, selection.settings);
-  else if (selection.kind === "mask") graph = pruneMask(source, selection.hatFix, selection.margin, selection.target);
+  else if (selection.kind === "mask") graph = pruneMask(source, selection.hatFix, selection.margin, selection.target, selection.resolution);
   else if (selection.kind === "montage") graph = pruneMontage(source, selection.pictures, selection.settings, selection.review);
   else if (selection.kind === "people" || selection.kind === "fit") {
     graph = structuredClone(source);
@@ -74,6 +74,10 @@ export function setupGraph(source: ApiGraph, selection: SetupRequest): ApiGraph 
 }
 
 export function inspectSetup(graph: ApiGraph, registry: NodeRegistry): SetupResult {
+  if (registry.H3FaceTrackCrop) {
+    graph = structuredClone(graph);
+    matchFaceNodeOptions(graph, registry.H3FaceTrackCrop.input);
+  }
   const packs: SetupResult["packs"] = [];
   const models: SetupResult["models"] = [];
   for (const type of new Set(Object.values(graph).map((node) => node.class_type))) {
