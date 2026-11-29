@@ -1,0 +1,74 @@
+name: Sync to Gitee
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gitee-mirror
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    if: github.repository == 'MieMieeeee/openjutsu'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Fetch main from GitHub
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Publish current source tree to Gitee
+        shell: bash
+        env:
+          GITEE_DESTINATION: https://gitee.com/MieMieeeee/openjutsu.git
+          GITEE_MIRROR_TOKEN: ${{ secrets.GITEE_MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GITEE_MIRROR_TOKEN:-}" ]]; then
+            echo "::error::Configure the GITEE_MIRROR_TOKEN repository secret before syncing."
+            exit 1
+          fi
+
+          askpass="$(mktemp "$RUNNER_TEMP/gitee-askpass.XXXXXX")"
+          trap 'rm -f "$askpass"' EXIT
+          cat > "$askpass" <<'EOF'
+          #!/bin/sh
+          printf '%s\n' "$GITEE_MIRROR_TOKEN"
+          EOF
+          chmod 700 "$askpass"
+          export GIT_ASKPASS="$askpass" GIT_TERMINAL_PROMPT=0
+
+          gitee_git() { git -c credential.helper= -c credential.username=MieMieeeee "$@"; }
+
+          # An older demo exceeds Gitee's Git file limit. Preserve the exact
+          # current tree and record its GitHub commit in each Gitee snapshot.
+          source_commit=$(git rev-parse HEAD)
+          tree=$(git rev-parse 'HEAD^{tree}')
+          parent=()
+          remote_main=$(gitee_git ls-remote --refs "$GITEE_DESTINATION" refs/heads/main)
+          if [[ -n "$remote_main" ]]; then
+            gitee_git fetch --no-tags "$GITEE_DESTINATION" refs/heads/main
+            previous=$(git rev-parse FETCH_HEAD)
+            upstream=$(git show -s --format='%(trailers:key=GitHub-Source-Commit,valueonly)' "$previous")
+            if [[ ! "$upstream" =~ ^[0-9a-f]{40}$ ]] || ! git merge-base --is-ancestor "$upstream" "$source_commit"; then
+              echo '::error::Gitee main does not point to a known OpenJutsu source snapshot.'
+              exit 1
+            fi
+            if [[ "$upstream" == "$source_commit" ]]; then
+              exit 0
+            fi
+            parent=(-p "$previous")
+          fi
+
+          snapshot=$(printf 'Sync OpenJutsu from GitHub\n\nGitHub-Source-Commit: %s\n' "$source_commit" |
+            git -c user.name='GitHub Actions' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              commit-tree "$tree" "${parent[@]}")
+          gitee_git push "$GITEE_DESTINATION" "$snapshot:refs/heads/main"
