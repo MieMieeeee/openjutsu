@@ -63,6 +63,8 @@ Before uploading a job, Openjutsu checks the selected workflow against ComfyUI's
 
 ### Models
 
+通过 Mie 启动器单独安装 OpenJutsu 时，需要另外准备模型权重。请按下列文件名和目录，从 [Hugging Face](https://huggingface.co/) 或视频发布页提供的夸克模型库下载。含权重整合包已预装这些文件。
+
 For **From picture → SolarRenderer**, download [solarrenderer_4step_lora.safetensors](https://huggingface.co/Enderfga/SolarRenderer/blob/main/solarrenderer_4step_lora.safetensors) and [solarrenderer_control_lora.safetensors](https://huggingface.co/Enderfga/SolarRenderer/blob/main/solarrenderer_control_lora.safetensors) from [Enderfga/SolarRenderer](https://huggingface.co/Enderfga/SolarRenderer), or the corresponding rank-64 pair from [mdevoz/SolarRendererRank64](https://huggingface.co/mdevoz/SolarRendererRank64). Put both in `ComfyUI/models/loras` or a subfolder, reload the app and choose their paths in the render settings.
 
 | Folder in `ComfyUI/models` | File |
