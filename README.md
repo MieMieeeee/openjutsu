@@ -79,6 +79,8 @@ For **From picture → SolarRenderer**, download [solarrenderer_4step_lora.safet
 
 ## Run it locally
 
+The Mie launcher copies `.env.example` to `.env.local` on first install. With the bundled default, a local-only launch opens directly, while a LAN launch uses `openjutsu` for both username and password. To set your own password, replace `OPENJUTSU_PASSWORD` in `.env.local` with at least 12 characters and restart OpenJutsu. Installing or updating over an existing setup preserves its `.env.local`.
+
 On Windows, double-click `start_openjutsu.bat` (ComfyUI must be running, or started while it waits). The first run installs `comfy-api-proxy` 0.1.6 into `.venv-proxy` and the node packages, and `patch_proxy.py` fixes the proxy's live progress (node changes and mid-job previews). Each run builds the app, then opens the proxy and the app (`npm start`, the production server) in two windows and the page in your browser. Close those two windows to stop Openjutsu. The manual steps:
 
 1. Start ComfyUI on `127.0.0.1:8188`. On Windows, set `AIOHTTP_NOSENDFILE=1` first (PowerShell: `$env:AIOHTTP_NOSENDFILE = "1"`). Without it, the first partial-file request (the video player sends one when you seek) can stall ComfyUI's `/view`, and every later file download hangs until ComfyUI restarts.

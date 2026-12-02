@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:net";
 import test from "node:test";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { apiAccess, authorize, HttpError, IMAGE_SIGNATURE, loopbackOnly, PASSWORD_REQUIRED, PASSWORD_TOO_SHORT, readFormData, StoredFile, uploadName, validateJobId, VIDEO_SIGNATURE } from "../lib/http.ts";
 import { getJob } from "../lib/comfy.ts";
 import { register } from "../instrumentation.ts";
@@ -60,8 +60,22 @@ test("password-free serving starts only on loopback; a network bind needs a pass
   await assert.rejects(register(), /exit 1/, "nothing listening yet is not proof of loopback");
   await listen("127.0.0.1");
   await register();
+  // The launcher copies this template to .env.local on first install.
+  const envExample = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  const installedPassword = envExample.match(/^OPENJUTSU_PASSWORD=(.*)$/m)?.[1].trim();
+  assert.equal(installedPassword, "use-package-default");
+  process.env.OPENJUTSU_PASSWORD = installedPassword;
+  await register();
+  const page = "http://127.0.0.1:3000";
+  assert.equal(authorize(new Request(page)), null, "package default must not prompt on a local-only server");
+  delete process.env.OPENJUTSU_PASSWORD;
   await listen("0.0.0.0");
   await assert.rejects(register(), /exit 1/);
+  process.env.OPENJUTSU_PASSWORD = installedPassword;
+  await register();
+  assert.equal(authorize(new Request(page))?.status, 401, "network serving still requests login");
+  const packageAuthorization = "Basic " + Buffer.from("openjutsu:openjutsu").toString("base64");
+  assert.equal(authorize(new Request(page, { headers: { Authorization: packageAuthorization } })), null);
   assert.deepEqual(errors, [PASSWORD_REQUIRED, PASSWORD_REQUIRED]);
   process.env.OPENJUTSU_PASSWORD = "review-test-password";
   await register();
